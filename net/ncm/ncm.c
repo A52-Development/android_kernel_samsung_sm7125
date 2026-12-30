@@ -89,7 +89,7 @@ static struct nf_hook_ops nfho_ipv6_li_conntrack;
 
 static struct workqueue_struct *eWq; // default = 0
 
-wait_queue_head_t ncm_wq;
+static DECLARE_WAIT_QUEUE_HEAD(ncm_wq);
 
 static atomic_t isNCMEnabled = ATOMIC_INIT(0);
 
@@ -154,6 +154,7 @@ void insert_data_kfifo(struct work_struct *pwork) {
 			kfree(knox_socket_metadata);
 		} else {
 			kfifo_in(&knox_sock_info, knox_socket_metadata, 1);
+			wake_up_interruptible(&ncm_wq);
 			kfree(knox_socket_metadata);
 		}
 	} else {
@@ -206,7 +207,6 @@ static void initialize_kfifo(void) {
 	INIT_KFIFO(knox_sock_info);
 	if (kfifo_initialized(&knox_sock_info)) {
 		NCM_LOGD("The kfifo for knox ncm has been initialized \n");
-		init_waitqueue_head(&ncm_wq);
 	}
 }
 
@@ -270,7 +270,7 @@ static unsigned int hook_func_ipv4_out_conntrack(void *priv, struct sk_buff *skb
 	char srcaddr[INET6_ADDRSTRLEN_NAP];
 	char dstaddr[INET6_ADDRSTRLEN_NAP];
 
-	if ( (skb) && (skb->sk) ) {
+	if (skb && skb->sk && sk_fullsock(skb->sk)) {
 		if ( (skb->sk->knox_pid == INIT_PID_NAP) && (skb->sk->knox_uid == INIT_UID_NAP) && (skb->sk->sk_protocol == IPPROTO_TCP) ) {
 			return NF_ACCEPT;
 		}
@@ -385,7 +385,7 @@ static unsigned int hook_func_ipv6_out_conntrack(void *priv, struct sk_buff *skb
 	char srcaddr[INET6_ADDRSTRLEN_NAP];
 	char dstaddr[INET6_ADDRSTRLEN_NAP];
 
-	if ( (skb) && (skb->sk) ) {
+	if (skb && skb->sk && sk_fullsock(skb->sk)) {
 		if ( (skb->sk->knox_pid == INIT_PID_NAP) && (skb->sk->knox_uid == INIT_UID_NAP) && (skb->sk->sk_protocol == IPPROTO_TCP) ) {
 			return NF_ACCEPT;
 		}

@@ -1,0 +1,133 @@
+# Builds the LineageOS kernel for the Samsung Galaxy A52 4G (a52q: SM-A525F, SM-A525M).
+# It does not build full Android. The result is a zip to install over LineageOS 24.
+#
+# Never install the result on another model, and not over Samsung's own software.
+
+name: Build A52 4G kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_name:
+        description: "Your word, shown in the phone's kernel version (letters, numbers, dots, max 20)"
+        required: true
+        default: "my-first"
+      source_repo:
+        description: "Kernel source on GitHub"
+        required: true
+        default: "A52-Development/android_kernel_samsung_sm7125"
+      source_branch:
+        description: "Branch (must match the LineageOS version on the phone)"
+        required: true
+        default: "lineage-24.0"
+
+permissions:
+  contents: read
+
+env:
+  DEFCONFIG: vendor/lineage-a52q_defconfig
+  # AnyKernel3 makes the installable zip. Pinned, so it cannot change by surprise.
+  ANYKERNEL_COMMIT: 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the inputs
+        env:
+          KERNEL_NAME: ${{ inputs.kernel_name }}
+          SOURCE_REPO: ${{ inputs.source_repo }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+        run: |
+          [[ "$KERNEL_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9.-]{0,19}$ ]] || { echo "::error::Use only letters, numbers, dots and dashes in the name (20 at most)."; exit 1; }
+          [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "::error::Write the source as owner/repository."; exit 1; }
+          [[ "$SOURCE_BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9_./-]*$ ]] || { echo "::error::This branch name is not valid."; exit 1; }
+
+      - name: Free some space
+        run: |
+          # The build needs about 12 GB. These preinstalled tools are not used here.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          df -h /
+
+      - name: Install the build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            bc bison flex cpio lz4 zip file libssl-dev libelf-dev clang-18 lld-18 llvm-18
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+
+      - name: Download the kernel source
+        env:
+          SOURCE_REPO: ${{ inputs.source_repo }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+        run: |
+          git clone --depth 1 --branch "$SOURCE_BRANCH" "https://github.com/$SOURCE_REPO.git" kernel
+          git -C kernel log -1 --format='Source: %H (%cd)'
+
+      - name: Set the kernel name
+        env:
+          KERNEL_NAME: ${{ inputs.kernel_name }}
+        run: |
+          mkdir -p out
+          cp "kernel/arch/arm64/configs/$DEFCONFIG" out/.config
+          kernel/scripts/config --file out/.config --set-str LOCALVERSION "-perf-$KERNEL_NAME"
+
+      - name: Build the kernel
+        run: |
+          MAKE_FLAGS=(-C "$PWD/kernel" "O=$PWD/out" ARCH=arm64 LLVM=1 LLVM_IAS=1
+            CC=clang LD=ld.lld CLANG_TRIPLE=aarch64-linux-gnu- TARGET_BOARD_PLATFORM=atoll)
+          make "${MAKE_FLAGS[@]}" olddefconfig
+          make -j"$(nproc)" "${MAKE_FLAGS[@]}" Image.gz-dtb
+          make -s "${MAKE_FLAGS[@]}" kernelrelease | tee release.txt
+          ls -lh out/arch/arm64/boot/
+          df -h .
+
+      - name: Make the installable zip
+        run: |
+          git init -q anykernel
+          git -C anykernel fetch -q --depth 1 https://github.com/osm0sis/AnyKernel3.git "$ANYKERNEL_COMMIT"
+          git -C anykernel checkout -q FETCH_HEAD
+          rm -rf anykernel/.git anykernel/.github anykernel/README.md
+          cat > anykernel/anykernel.sh <<'EOF'
+          properties() { '
+          kernel.string=Galaxy A52 4G test kernel
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=0
+          do.cleanup=1
+          do.cleanuponabort=1
+          device.name1=a52q
+          supported.versions=17
+          supported.patchlevels=
+          supported.vendorpatchlevels=
+          '; }
+
+          BLOCK=/dev/block/bootdevice/by-name/boot;
+          IS_SLOT_DEVICE=0;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=0;
+
+          . tools/ak3-core.sh;
+
+          split_boot;
+          flash_boot;
+          EOF
+          cp out/arch/arm64/boot/Image.gz-dtb anykernel/
+          mkdir -p result
+          (cd anykernel && zip -q -r9 ../result/a52q-kernel.zip . -x '*placeholder')
+          cp out/.config result/kernel-config.txt
+          cp release.txt result/kernel-version.txt
+          (cd result && sha256sum a52q-kernel.zip > a52q-kernel.zip.sha256)
+          ls -lh result
+
+      - name: Keep the result for download
+        uses: actions/upload-artifact@v7
+        with:
+          name: a52q-kernel
+          path: result/
+          if-no-files-found: error
+          retention-days: 30

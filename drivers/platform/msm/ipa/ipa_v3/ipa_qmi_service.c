@@ -1758,7 +1758,7 @@ static struct qmi_msg_handler server_handlers[] = {
 		.decoded_size = sizeof(struct ipa_mhi_clk_vote_req_msg_v01),
 		.fn = ipa3_handle_mhi_vote_req,
 	},
-
+	{}
 };
 
 /*  clinet_handlers are client callbacks that will be called from QMI context
@@ -1791,6 +1791,7 @@ static struct qmi_msg_handler client_handlers[] = {
 		.decoded_size = sizeof(struct ipa_bw_change_ind_msg_v01),
 		.fn = ipa3_q6_clnt_bw_vhang_ind_cb,
 	},
+	{}
 };
 
 

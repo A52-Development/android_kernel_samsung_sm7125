@@ -98,14 +98,15 @@ static void store_get_domain_list_response(struct pd_qmi_client_data *pd,
 {
 	int i;
 
-	for (i = offset; i < resp->domain_list_len; i++) {
-		pd->domain_list[i].instance_id =
+	for (i = 0; i < resp->domain_list_len; i++) {
+		pd->domain_list[offset + i].instance_id =
 					resp->domain_list[i].instance_id;
-		strlcpy(pd->domain_list[i].name, resp->domain_list[i].name,
+		strlcpy(pd->domain_list[offset + i].name,
+			resp->domain_list[i].name,
 			QMI_SERVREG_LOC_NAME_LENGTH_V01 + 1);
-		pd->domain_list[i].service_data_valid =
+		pd->domain_list[offset + i].service_data_valid =
 					resp->domain_list[i].service_data_valid;
-		pd->domain_list[i].service_data =
+		pd->domain_list[offset + i].service_data =
 					resp->domain_list[i].service_data;
 	}
 }
@@ -227,14 +228,20 @@ static int service_locator_send_msg(struct pd_qmi_client_data *pd)
 			rc = -EAGAIN;
 			goto out;
 		}
-		if (resp->domain_list_len >  resp->total_domains) {
-			/* Always read total_domains from the response msg */
-			resp->domain_list_len = resp->total_domains;
+		if (!resp->domain_list_len) {
+			pr_err("Empty domain list for client %s\n",
+				pd->client_name);
+			rc = -EINVAL;
+			goto out;
 		}
+		/* domain_list was sized by the first response, stay within */
+		if (resp->domain_list_len > pd->total_domains - domains_read)
+			resp->domain_list_len =
+					pd->total_domains - domains_read;
 		/* Copy the response*/
 		store_get_domain_list_response(pd, resp, domains_read);
 		domains_read += resp->domain_list_len;
-	} while (domains_read < resp->total_domains);
+	} while (domains_read < pd->total_domains);
 	rc = 0;
 out:
 	kfree(req);

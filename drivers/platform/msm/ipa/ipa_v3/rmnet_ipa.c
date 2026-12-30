@@ -4610,6 +4610,8 @@ int rmnet_ipa3_query_per_client_stats(
 		return -EINVAL;
 	}
 
+	teth_ptr = &rmnet_ipa3_ctx->tether_device[data->device_type];
+
 	mutex_lock(&rmnet_ipa3_ctx->per_client_stats_guard);
 
 	/* Check if Source pipe is valid. */
@@ -4638,7 +4640,6 @@ int rmnet_ipa3_query_per_client_stats(
 			return -EINVAL;
 		}
 
-		teth_ptr = &rmnet_ipa3_ctx->tether_device[data->device_type];
 		lan_client = &teth_ptr->lan_client[lan_clnt_idx1];
 
 		/*
@@ -4745,7 +4746,6 @@ int rmnet_ipa3_query_per_client_stats(
 				&rmnet_ipa3_ctx->per_client_stats_guard);
 				kfree(req);
 				kfree(resp);
-				ipa_assert();
 				return -EINVAL;
 			}
 			memcpy(data->client_info[i].mac,

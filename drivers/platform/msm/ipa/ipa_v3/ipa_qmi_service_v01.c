@@ -3035,7 +3035,7 @@ struct qmi_elem_info ipa3_get_data_stats_resp_msg_data_v01_ei[] = {
 	{
 		.data_type	= QMI_STRUCT,
 		.elem_len	= QMI_IPA_MAX_FILTERS_V01,
-		.elem_size	= sizeof(struct ipa_pipe_stats_info_type_v01),
+		.elem_size	= sizeof(struct ipa_stats_type_filter_rule_v01),
 		.is_array	= VAR_LEN_ARRAY,
 		.tlv_type	= 0x13,
 		.offset		= offsetof(

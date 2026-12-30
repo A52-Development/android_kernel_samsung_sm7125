@@ -106,7 +106,6 @@ static int rmnet_data_pm_change_rps_map(struct netdev_rx_queue *queue,
 	struct rps_map *old_map, *map;
 	cpumask_var_t mask;
 	int err, cpu, i;
-	static DEFINE_MUTEX(rps_map_mutex);
 
 	pr_debug("rmnet_data_pm_change_rps_map %s %d\n", buf, len);
 
@@ -162,7 +161,7 @@ static int rmnet_data_pm_change_rps_map(struct netdev_rx_queue *queue,
 		kfree_rcu(old_map, rcu);
 
 	free_cpumask_var(mask);
-	return map->len;
+	return i;
 }
 #else
 #define rmnet_data_pm_change_rps_map(queue, buf, len) do { } while (0)

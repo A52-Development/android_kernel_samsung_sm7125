@@ -208,6 +208,8 @@ struct net_device_stats {
 #ifdef CONFIG_RPS
 #include <linux/static_key.h>
 extern struct static_key rps_needed;
+/* serialises every writer of netdev_rx_queue::rps_map */
+extern struct mutex rps_map_mutex;
 extern struct static_key rfs_needed;
 #endif
 

@@ -185,7 +185,9 @@ static ssize_t memshare_rd_read(struct file *filep, char __user *buf,
 	if ((filep->f_flags & O_NONBLOCK) && !rd_dev->data_ready)
 		return -EAGAIN;
 
-	data_left = rd_dev->size - *pos;
+	/* pread() can pass any offset, never map past the shared region */
+	if (*pos >= 0 && *pos < rd_dev->size)
+		data_left = rd_dev->size - *pos;
 	addr = rd_dev->address + *pos;
 
 	/* EOF check */

@@ -4039,6 +4039,9 @@ static ssize_t diagchar_write(struct file *file, const char __user *buf,
 		token = diag_get_remote(token);
 	else
 		token = 0;
+	/* logging_mode[] has no remote entries without the bridge code */
+	if (token >= NUM_DIAG_MD_DEV)
+		token = 0;
 	if ((driver->logging_mode[token] == DIAG_USB_MODE &&
 		!driver->usb_connected) ||
 		(driver->logging_mode[token] == DIAG_PCIE_MODE &&

@@ -1506,6 +1506,8 @@ static int qrtr_local_enqueue(struct qrtr_node *node, struct sk_buff *skb,
 		return 0;
 	}
 	if (!ipc || &ipc->sk == skb->sk) { /* do not send to self */
+		if (ipc)
+			qrtr_port_put(ipc);
 		kfree_skb(skb);
 		return -ENODEV;
 	}
@@ -1516,6 +1518,7 @@ static int qrtr_local_enqueue(struct qrtr_node *node, struct sk_buff *skb,
 		if (sk->sk_error_report)
 			sk->sk_error_report(sk);
 		sock_put(sk);
+		qrtr_port_put(ipc);
 		kfree_skb(skb);
 		return 0;
 	}

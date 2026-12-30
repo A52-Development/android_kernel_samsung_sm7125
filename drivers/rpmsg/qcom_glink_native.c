@@ -98,7 +98,8 @@ struct glink_defer_cmd {
  * id: remote or local intent ID
  * size: size of the original intent (do not modify)
  * reuse: To mark if the intent can be reused after first use
- * in_use: To mark if intent is already in use for the channel
+ * in_use: To mark if intent is already in use for the channel. For a local
+ *	   intent: its rx_done is still waiting on the done_intents list
  * offset: next write offset (initially 0)
  */
 struct glink_core_rx_intent {
@@ -662,6 +663,7 @@ static void qcom_glink_rx_done_work(struct kthread_work *work)
 	spin_lock_irqsave(&channel->intent_lock, flags);
 	list_for_each_entry_safe(intent, tmp, &channel->done_intents, node) {
 		list_del(&intent->node);
+		intent->in_use = false;
 		spin_unlock_irqrestore(&channel->intent_lock, flags);
 
 		__qcom_glink_rx_done(glink, channel, intent, true);
@@ -697,6 +699,7 @@ static void qcom_glink_rx_done(struct qcom_glink *glink,
 		ret = __qcom_glink_rx_done(glink, channel, intent, false);
 
 	if (ret) {
+		intent->in_use = true;
 		list_add_tail(&intent->node, &channel->done_intents);
 		kthread_queue_work(&glink->kworker, &channel->intent_work);
 	}
@@ -989,6 +992,7 @@ static int qcom_glink_rx_data(struct qcom_glink *glink, size_t avail)
 	unsigned int left_size;
 	unsigned int rcid;
 	unsigned int liid;
+	bool busy;
 	int ret = 0;
 	unsigned long flags;
 
@@ -1046,6 +1050,7 @@ static int qcom_glink_rx_data(struct qcom_glink *glink, size_t avail)
 
 		spin_lock_irqsave(&channel->intent_lock, flags);
 		intent = idr_find(&channel->liids, liid);
+		busy = intent && intent->in_use;
 		spin_unlock_irqrestore(&channel->intent_lock, flags);
 
 		if (!intent) {
@@ -1053,6 +1058,14 @@ static int qcom_glink_rx_data(struct qcom_glink *glink, size_t avail)
 				"no intent found for channel %s intent %d",
 				channel->name, liid);
 			ret = -ENOENT;
+			goto advance_rx;
+		}
+
+		/* The remote may not reuse an intent before our rx_done */
+		if (busy) {
+			dev_err_ratelimited(glink->dev,
+					    "intent %d on %s reused too early\n",
+					    liid, channel->name);
 			goto advance_rx;
 		}
 	}

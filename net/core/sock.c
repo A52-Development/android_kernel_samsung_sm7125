@@ -805,7 +805,8 @@ static int sock_set_dns_pid(struct sock *sk, char __user *optval, int optlen)
 		if(check_ncm_flag()) {
 			pid_struct = find_get_pid(dns_pid);
 			if (pid_struct != NULL) {
-				task = pid_task(pid_struct,PIDTYPE_PID);
+				task = get_pid_task(pid_struct, PIDTYPE_PID);
+				put_pid(pid_struct);
 				if (task != NULL) {
 					process_returnValue = get_cmdline(task, full_process_name, sizeof(full_process_name)-1);
 					if (process_returnValue > 0) {
@@ -813,6 +814,7 @@ static int sock_set_dns_pid(struct sock *sk, char __user *optval, int optlen)
 					} else {
 						memcpy(sk->dns_process_name, task->comm, sizeof(task->comm)-1);
 					}
+					put_task_struct(task);
 				}
 			}
 		}
@@ -1764,7 +1766,8 @@ struct sock *sk_alloc(struct net *net, int family, gfp_t priority,
 		if (check_ncm_flag()) {
 			pid_struct = find_get_pid(current->tgid);
 			if (pid_struct != NULL) {
-				task = pid_task(pid_struct, PIDTYPE_PID);
+				task = get_pid_task(pid_struct, PIDTYPE_PID);
+				put_pid(pid_struct);
 				if (task != NULL) {
 					process_returnValue = get_cmdline(task, full_process_name, sizeof(full_process_name)-1);
 					if (process_returnValue > 0) {
@@ -1772,22 +1775,25 @@ struct sock *sk_alloc(struct net *net, int family, gfp_t priority,
 					} else {
 						memcpy(sk->process_name, task->comm, sizeof(task->comm)-1);
 					}
-					if (task->parent != NULL) {
-						parent_pid_struct = find_get_pid(task->parent->tgid);
-						if (parent_pid_struct != NULL) {
-							parent_task = pid_task(parent_pid_struct, PIDTYPE_PID);
-							if (parent_task != NULL) {
-								parent_returnValue = get_cmdline(parent_task, full_parent_process_name, sizeof(full_parent_process_name)-1);
-								if (parent_returnValue > 0) {
-									memcpy(sk->parent_process_name, full_parent_process_name, sizeof(sk->parent_process_name)-1);
-								} else {
-									memcpy(sk->parent_process_name, parent_task->comm, sizeof(parent_task->comm)-1);
-								}
-								sk->knox_puid = parent_task->cred->uid.val;
-								sk->knox_ppid = parent_task->tgid;
+					rcu_read_lock();
+					parent_pid_struct = find_get_pid(rcu_dereference(task->parent)->tgid);
+					rcu_read_unlock();
+					if (parent_pid_struct != NULL) {
+						parent_task = get_pid_task(parent_pid_struct, PIDTYPE_PID);
+						put_pid(parent_pid_struct);
+						if (parent_task != NULL) {
+							parent_returnValue = get_cmdline(parent_task, full_parent_process_name, sizeof(full_parent_process_name)-1);
+							if (parent_returnValue > 0) {
+								memcpy(sk->parent_process_name, full_parent_process_name, sizeof(sk->parent_process_name)-1);
+							} else {
+								memcpy(sk->parent_process_name, parent_task->comm, sizeof(parent_task->comm)-1);
 							}
+							sk->knox_puid = task_uid(parent_task).val;
+							sk->knox_ppid = parent_task->tgid;
+							put_task_struct(parent_task);
 						}
 					}
+					put_task_struct(task);
 				}
 			}
 		}

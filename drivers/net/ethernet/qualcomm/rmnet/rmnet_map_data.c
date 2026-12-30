@@ -1502,8 +1502,13 @@ void rmnet_map_update_ul_agg_config(struct rmnet_port *port, u16 size,
 	/* This effectively disables recycling in case the UL aggregation
 	 * size is lesser than PAGE_SIZE.
 	 */
-	if (size < PAGE_SIZE)
+	if (size < PAGE_SIZE) {
+		/* build_skb() needs room for skb_shared_info in the page */
+		port->agg_size_order = 0;
+		port->egress_agg_params.agg_size =
+			min_t(unsigned int, size, SKB_WITH_OVERHEAD(PAGE_SIZE));
 		goto done;
+	}
 
 	port->agg_size_order = get_order(size);
 

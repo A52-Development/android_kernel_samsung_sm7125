@@ -958,7 +958,8 @@ static int qcom_glink_rx_defer(struct qcom_glink *glink, size_t extra)
 		return -ENXIO;
 	}
 
-	dcmd = kzalloc(sizeof(*dcmd) + extra, GFP_ATOMIC);
+	/* One extra zero byte, an open request ends with a string */
+	dcmd = kzalloc(sizeof(*dcmd) + extra + 1, GFP_ATOMIC);
 	if (!dcmd)
 		return -ENOMEM;
 

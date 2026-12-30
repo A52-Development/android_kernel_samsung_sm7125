@@ -869,7 +869,8 @@ static void log_failure_reason(const struct pil_tz_data *d)
 		return;
 	}
 
-	strlcpy(reason, smem_reason, min(size, (size_t)MAX_SSR_REASON_LEN));
+	/* Not strlcpy(): the remote may not have terminated the string */
+	strscpy(reason, smem_reason, min(size, (size_t)MAX_SSR_REASON_LEN));
 	pr_err("%s subsystem failure reason: %s.\n", name, reason);
 #ifdef CONFIG_SENSORS_SSC
 	if (!strncmp(name, "adsp", 4)) {

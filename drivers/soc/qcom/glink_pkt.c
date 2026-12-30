@@ -569,7 +569,7 @@ static long glink_pkt_ioctl(struct file *file, unsigned int cmd,
 	if (mutex_lock_interruptible(&gpdev->lock))
 		return -ERESTARTSYS;
 
-	if (!completion_done(&gpdev->ch_open)) {
+	if (!completion_done(&gpdev->ch_open) || !gpdev->rpdev) {
 		GLINK_PKT_ERR("%s channel in reset\n", gpdev->ch_name);
 		mutex_unlock(&gpdev->lock);
 		return -ENETRESET;

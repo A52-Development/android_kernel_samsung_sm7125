@@ -1229,6 +1229,11 @@ void qrtr_endpoint_unregister(struct qrtr_endpoint *ep)
 	node->ep = NULL;
 	mutex_unlock(&node->ep_lock);
 
+	/* Let the rx worker finish first. It takes node references, which it
+	 * must not be the last to drop, and it can add this node to qrtr_nodes.
+	 */
+	kthread_flush_worker(&node->kworker);
+
 	/* Notify the local controller about the event */
 	down_read(&qrtr_node_lock);
 	radix_tree_for_each_slot(slot, &qrtr_nodes, &iter, 0) {

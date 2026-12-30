@@ -1587,12 +1587,10 @@ static void ipa3_q6_clnt_svc_arrive(struct work_struct *work)
 	/* Initialize modem IPA-driver */
 	IPAWANDBG("send ipa3_qmi_init_modem_send_sync_msg to modem\n");
 	rc = ipa3_qmi_init_modem_send_sync_msg();
-	if ((rc == -ENETRESET) || (rc == -ENODEV)) {
+	if (rc == -ENETRESET || rc == -ENODEV || rc == -EPIPE) {
 		IPAWANERR(
 		"ipa3_qmi_init_modem_send_sync_msg failed due to SSR!\n");
-		/* Cleanup when ipa3_wwan_remove is called */
-		vfree(ipa_q6_clnt);
-		ipa_q6_clnt = NULL;
+		/* ipa3_qmi_service_exit() releases and frees ipa_q6_clnt */
 		return;
 	}
 
@@ -1937,12 +1935,13 @@ void ipa3_qmi_service_exit(void)
 	/* Release client handle */
 	if (ipa_q6_clnt != NULL) {
 		qmi_handle_release(ipa_q6_clnt);
-		vfree(ipa_q6_clnt);
-		ipa_q6_clnt = NULL;
+		/* wait for the workers before freeing the handle they use */
 		if (ipa_clnt_req_workqueue) {
 			destroy_workqueue(ipa_clnt_req_workqueue);
 			ipa_clnt_req_workqueue = NULL;
 		}
+		vfree(ipa_q6_clnt);
+		ipa_q6_clnt = NULL;
 	}
 
 	/* clean the QMI msg cache */

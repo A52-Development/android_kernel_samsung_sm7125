@@ -248,14 +248,19 @@ static void qcom_smp2p_notify_in(struct qcom_smp2p *smp2p)
 	struct smp2p_entry *entry;
 	unsigned long status;
 	int irq_pin;
-	char buf[SMP2P_MAX_ENTRY_NAME];
+	char buf[SMP2P_MAX_ENTRY_NAME + 1] = {};
+	int valid_entries;
 	u32 val;
 	int i;
 
+	/* The count is written by the remote, do not run off the item */
+	valid_entries = min_t(int, READ_ONCE(in->valid_entries),
+			      SMP2P_MAX_ENTRY);
+
 	/* Match newly created entries */
-	for (i = smp2p->valid_entries; i < in->valid_entries; i++) {
+	for (i = smp2p->valid_entries; i < valid_entries; i++) {
 		list_for_each_entry(entry, &smp2p->inbound, node) {
-			memcpy(buf, in->entries[i].name, sizeof(buf));
+			memcpy(buf, in->entries[i].name, SMP2P_MAX_ENTRY_NAME);
 			if (!strcmp(buf, entry->name)) {
 				entry->value = &in->entries[i].value;
 				break;

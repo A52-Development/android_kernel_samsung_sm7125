@@ -1657,6 +1657,16 @@ static int qrtr_sendmsg(struct socket *sock, struct msghdr *msg, size_t len)
 		skb_copy_bits(skb, 0, &type, 4);
 		type = le32_to_cpu(type);
 	}
+
+	/* Data packets are flow controlled, but a control port never sends a
+	 * resume-tx for them. A broadcast would sleep holding qrtr_node_lock.
+	 */
+	if (addr->sq_port == QRTR_PORT_CTRL && type == QRTR_TYPE_DATA) {
+		rc = -EINVAL;
+		kfree_skb(skb);
+		goto out_node;
+	}
+
 	if (addr->sq_port == QRTR_PORT_CTRL && type == QRTR_TYPE_NEW_SERVER) {
 		ipc->state = QRTR_STATE_MULTI;
 

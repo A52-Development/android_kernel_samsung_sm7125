@@ -948,7 +948,8 @@ int ipa3_qmi_add_offload_request_send(
 	}
 
 	/* currently set total max to 64 */
-	if (req->filter_spec_ex2_list_len +
+	if (req->filter_spec_ex2_list_len >= QMI_IPA_MAX_FILTERS_V01 ||
+		req->filter_spec_ex2_list_len +
 		ipa3_qmi_ctx->num_ipa_offload_connection
 		>= QMI_IPA_MAX_FILTERS_V01) {
 		IPAWANDBG(
@@ -1136,10 +1137,13 @@ int ipa3_qmi_rmv_offload_request_send(
 
 	/* clean the Dl rules  in the cache if flag is set */
 	if (req->clean_all_rules) {
+		mutex_lock(&ipa3_qmi_lock);
 		for (i = 0; i < QMI_IPA_MAX_FILTERS_V01; i++)
 			if (ipa3_qmi_ctx->ipa_offload_cache[i].valid)
 				ipa3_qmi_ctx->ipa_offload_cache[i].valid =
 				false;
+		ipa3_qmi_ctx->num_ipa_offload_connection = 0;
+		mutex_unlock(&ipa3_qmi_lock);
 	}
 
 

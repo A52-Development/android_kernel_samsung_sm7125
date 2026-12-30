@@ -485,12 +485,19 @@ static int qrtr_tx_wait(struct qrtr_node *node, struct sockaddr_qrtr *to,
 	flow = radix_tree_lookup(&node->qrtr_tx_flow, key);
 	if (!flow) {
 		flow = kzalloc(sizeof(*flow), GFP_KERNEL);
-		if (!flow)
-			return 1;
-		INIT_LIST_HEAD(&flow->waiters);
-		radix_tree_insert(&node->qrtr_tx_flow, key, flow);
+		if (flow) {
+			INIT_LIST_HEAD(&flow->waiters);
+			if (radix_tree_insert(&node->qrtr_tx_flow, key, flow)) {
+				kfree(flow);
+				flow = NULL;
+			}
+		}
 	}
 	mutex_unlock(&node->qrtr_tx_lock);
+
+	/* Without flow tracking, have the remote confirm every packet */
+	if (!flow)
+		return 1;
 
 	ret = timeo;
 	for (;;) {
@@ -503,6 +510,14 @@ static int qrtr_tx_wait(struct qrtr_node *node, struct sockaddr_qrtr *to,
 			break;
 		}
 		if (!ret) {
+			/* One wakeup per socket is enough */
+			list_for_each_entry(waiter, &flow->waiters, node) {
+				if (waiter->sk == sk) {
+					mutex_unlock(&node->qrtr_tx_lock);
+					return -EAGAIN;
+				}
+			}
+
 			waiter = kzalloc(sizeof(*waiter), GFP_KERNEL);
 			if (!waiter) {
 				mutex_unlock(&node->qrtr_tx_lock);
@@ -1698,8 +1713,10 @@ static int qrtr_resume_tx(struct qrtr_cb *cb)
 		return -EINVAL;
 
 	skb = qrtr_alloc_ctrl_packet(&pkt);
-	if (!skb)
+	if (!skb) {
+		qrtr_node_release(node);
 		return -ENOMEM;
+	}
 
 	pkt->cmd = cpu_to_le32(QRTR_TYPE_RESUME_TX);
 	pkt->client.node = cpu_to_le32(cb->dst_node);

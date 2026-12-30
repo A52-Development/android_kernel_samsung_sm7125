@@ -182,7 +182,11 @@ static int rmnet_vnd_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 	int rc = 0;
 	struct rmnet_ioctl_data_s ioctl_data;
 
-	pr_err("%s: [%s]: rmnet_ipa got ioctl number 0x%08x", __func__, dev->name, cmd);
+	pr_debug("%s: [%s]: got ioctl number 0x%08x\n", __func__, dev->name,
+		 cmd);
+
+	if (!ns_capable(dev_net(dev)->user_ns, CAP_NET_ADMIN))
+		return -EPERM;
 
 	switch (cmd) {
 	/*  Flow enable  */

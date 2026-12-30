@@ -888,6 +888,12 @@ static int subsys_start(struct subsys_device *subsys)
 	notify_each_subsys_device(&subsys, 1, SUBSYS_BEFORE_POWERUP,
 								NULL);
 
+	/*
+	 * A crash seen during an earlier, failed or aborted, run must not make
+	 * the error fatal and watchdog handlers ignore the next one.
+	 */
+	subsys_set_crash_status(subsys, CRASH_STATUS_NO_CRASH);
+
 	reinit_completion(&subsys->err_ready);
 	ret = subsys->desc->powerup(subsys->desc);
 	if (ret) {
@@ -1162,7 +1168,7 @@ static void subsystem_restart_wq_func(struct work_struct *work)
 	if (dev->track.state == SUBSYS_OFFLINE) {
 		mutex_unlock(&track->lock);
 		WARN(1, "SSR aborted: %s subsystem not online\n", desc->name);
-		return;
+		goto out;
 	}
 
 	/*
@@ -1212,6 +1218,7 @@ err:
 	mutex_unlock(&soc_order_reg_lock);
 	mutex_unlock(&track->lock);
 
+out:
 	spin_lock_irqsave(&track->s_lock, flags);
 	track->p_state = SUBSYS_NORMAL;
 	__pm_relax(&dev->ssr_wlock);

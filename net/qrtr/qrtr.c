@@ -46,6 +46,7 @@
 #define QRTR_STATE_MULTI	-2
 #define QRTR_STATE_INIT	-1
 
+#define AID_RADIO	KGIDT_INIT(1001)
 #define AID_VENDOR_QRTR	KGIDT_INIT(2906)
 
 /**
@@ -1885,11 +1886,18 @@ static int qrtr_ioctl(struct socket *sock, unsigned int cmd, unsigned long arg)
 		rc = -EINVAL;
 		break;
 	case IPC_SUB_IOCTL_SUBSYS_GET_RESTART:
+		/* Restarting the modem is for the radio daemon only */
+		if (!in_egroup_p(AID_RADIO) && !capable(CAP_SYS_ADMIN)) {
+			rc = -EPERM;
+			break;
+		}
+
 		rc = copy_from_user(&subsys_req, (void *)arg, sizeof(subsys_req));
 		if (rc) {
 			rc = -EFAULT;
 			break;
 		}
+		subsys_req.name[sizeof(subsys_req.name) - 1] = '\0';
 
 		if (subsys_req.request_id == SUBSYS_RES_REQ)
 			subsys_force_stop((const char *)(subsys_req.name), true);

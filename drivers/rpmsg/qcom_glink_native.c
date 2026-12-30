@@ -1339,9 +1339,14 @@ static struct glink_channel *qcom_glink_create_local(struct qcom_glink *glink,
 err_timeout:
 	CH_INFO(channel, "err_timeout\n");
 
-	/* qcom_glink_send_open_req() did register the channel in lcids*/
+	/*
+	 * qcom_glink_send_open_req() did register the channel in lcids, and
+	 * qcom_glink_rx_open() may have added it to rcids in the meantime.
+	 */
 	spin_lock_irqsave(&glink->idr_lock, flags);
 	idr_remove(&glink->lcids, channel->lcid);
+	if (channel->rcid)
+		idr_remove(&glink->rcids, channel->rcid);
 	spin_unlock_irqrestore(&glink->idr_lock, flags);
 
 release_channel:
@@ -1718,9 +1723,14 @@ static int qcom_glink_rx_open(struct qcom_glink *glink, unsigned int rcid,
 	int ret;
 	unsigned long flags;
 
+	/*
+	 * Match only a channel that still waits for the remote to open it. One
+	 * that was opened before has no reference to give to a second rcid.
+	 */
 	spin_lock_irqsave(&glink->idr_lock, flags);
 	idr_for_each_entry(&glink->lcids, channel, lcid) {
-		if (!strcmp(channel->name, name))
+		if (!strcmp(channel->name, name) &&
+		    !completion_done(&channel->open_req))
 			break;
 	}
 	spin_unlock_irqrestore(&glink->idr_lock, flags);

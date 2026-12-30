@@ -487,7 +487,7 @@ static void ipa3_del_dflt_wan_rt_tables(void)
 	kfree(rt_rule);
 }
 
-static void ipa3_copy_qmi_flt_rule_ex(
+static int ipa3_copy_qmi_flt_rule_ex(
 	struct ipa_ioc_ext_intf_prop *q6_ul_flt_rule_ptr,
 	void *flt_spec_ptr_void)
 {
@@ -501,6 +501,19 @@ static void ipa3_copy_qmi_flt_rule_ex(
 	 * field as pure_ack in ipa4.5 version
 	 */
 	flt_spec_ptr = (struct ipa_filter_spec_ex_type_v01 *) flt_spec_ptr_void;
+
+	/* the equation counts come from the modem, do not trust them */
+	if (flt_spec_ptr->filter_rule.num_ihl_offset_range_16 >
+			IPA_IPFLTR_NUM_IHL_RANGE_16_EQNS ||
+	    flt_spec_ptr->filter_rule.num_offset_meq_32 >
+			IPA_IPFLTR_NUM_MEQ_32_EQNS ||
+	    flt_spec_ptr->filter_rule.num_ihl_offset_meq_32 >
+			IPA_IPFLTR_NUM_IHL_MEQ_32_EQNS ||
+	    flt_spec_ptr->filter_rule.num_offset_meq_128 >
+			IPA_IPFLTR_NUM_MEQ_128_EQNS) {
+		IPAWANERR("invalid number of filter equations\n");
+		return -EINVAL;
+	}
 
 	q6_ul_flt_rule_ptr->ip = (enum ipa_ip_type)flt_spec_ptr->ip_type;
 	q6_ul_flt_rule_ptr->action = (enum ipa_flt_action)flt_spec_ptr->filter_action;
@@ -611,12 +624,14 @@ static void ipa3_copy_qmi_flt_rule_ex(
 		flt_spec_ptr->filter_rule.metadata_meq32.value;
 	q6_ul_flt_rule_ptr->eq_attrib.ipv4_frag_eq_present =
 		flt_spec_ptr->filter_rule.ipv4_frag_eq_present;
+
+	return 0;
 }
 
 int ipa3_copy_ul_filter_rule_to_ipa(struct ipa_install_fltr_rule_req_msg_v01
 		*rule_req)
 {
-	int i;
+	int i, rc = 0;
 
 	/* prevent multi-threads accessing rmnet_ipa3_ctx->num_q6_rules */
 	mutex_lock(&rmnet_ipa3_ctx->add_mux_channel_lock);
@@ -655,13 +670,15 @@ int ipa3_copy_ul_filter_rule_to_ipa(struct ipa_install_fltr_rule_req_msg_v01
 			goto failure;
 		}
 		if (rule_req->filter_spec_ex_list_valid == true)
-			ipa3_copy_qmi_flt_rule_ex(
+			rc = ipa3_copy_qmi_flt_rule_ex(
 				&ipa3_qmi_ctx->q6_ul_filter_rule[i],
 				&rule_req->filter_spec_ex_list[i]);
 		else if (rule_req->filter_spec_ex2_list_valid == true)
-			ipa3_copy_qmi_flt_rule_ex(
+			rc = ipa3_copy_qmi_flt_rule_ex(
 				&ipa3_qmi_ctx->q6_ul_filter_rule[i],
 				&rule_req->filter_spec_ex2_list[i]);
+		if (rc)
+			goto failure;
 	}
 
 	if (rule_req->xlat_filter_indices_list_valid) {
